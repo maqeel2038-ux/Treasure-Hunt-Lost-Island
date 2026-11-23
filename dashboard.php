@@ -104,8 +104,8 @@ $energy = max(0, min(100, (int)$player["energy"]));
             margin: 0;
             min-height: 100vh;
             background:
-                radial-gradient(circle at 80% 5%, rgba(44,91,145,0.18), transparent 35%),
-                #101D38;
+                linear-gradient(rgba(5, 20, 35, 0.78), rgba(5, 20, 35, 0.88)),
+                url("assets/images/login-background.png") center / cover fixed no-repeat;
             color: #fff;
             font-family: 'Outfit', sans-serif;
         }
@@ -146,8 +146,14 @@ $energy = max(0, min(100, (int)$player["energy"]));
         .dashboard-nav {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 12px;
             flex-wrap: wrap;
+            padding: 12px 18px;
+            background: rgba(10, 30, 48, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
         }
 
         .dashboard-nav a {
@@ -185,12 +191,17 @@ $energy = max(0, min(100, (int)$player["energy"]));
             gap: 25px;
             margin-top: 30px;
             padding: 45px;
-            border: 1px solid rgba(255,198,41,0.2);
+            border: 1px solid rgba(255, 198, 41, 0.35);
             border-radius: 24px;
             background:
-                radial-gradient(circle at 90% 50%, rgba(255,198,41,0.12), transparent 30%),
-                linear-gradient(135deg, #263A5D, #172947 75%, #101D38);
-            box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+                linear-gradient(
+                    120deg,
+                    rgba(9, 35, 53, 0.88),
+                    rgba(18, 65, 76, 0.72)
+                );
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
         }
 
         .welcome-content {
@@ -300,8 +311,11 @@ $energy = max(0, min(100, (int)$player["energy"]));
         .dashboard-stat {
             padding: 23px;
             border-radius: 17px;
-            background: #263A5D;
-            border: 1px solid rgba(255,255,255,0.06);
+            background: rgba(20, 48, 70, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
             transition: 0.25s;
         }
 
@@ -581,16 +595,19 @@ $energy = max(0, min(100, (int)$player["energy"]));
 
         .dashboard-feature {
             position: relative;
-            padding: 28px;
-            background: #263A5D;
-            border: 1px solid rgba(255,255,255,0.06);
+            padding: 25px;
             border-radius: 18px;
-            transition: 0.25s;
+            background: rgba(19, 48, 68, 0.82);
+            border: 1px solid rgba(255, 198, 41, 0.18);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            transition: transform 0.25s ease, border-color 0.25s ease;
         }
 
         .dashboard-feature:hover {
-            transform: translateY(-4px);
-            border-color: rgba(255,198,41,0.3);
+            transform: translateY(-5px);
+            border-color: #FFC629;
         }
 
         .feature-icon {
