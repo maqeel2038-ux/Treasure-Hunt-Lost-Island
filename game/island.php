@@ -1,622 +1,252 @@
-
 <?php
-session_start();
-require_once "../config/database.php";
+/**
+ * Island Exploration Map*/
 
-// Check player login
-if (!isset($_SESSION["player_id"])) {
-    header("Location: ../login.php");
-    exit();
+// 1. Load required files
+require __DIR__ . '/../includes/bootstrap.php';
+require __DIR__ . '/../includes/layout.php';
+require __DIR__ . '/../includes/data.php';
+
+// 2. Check logged-in player
+$u = require_login();
+
+// 3. Get player information
+$st = state();
+$done = solved_ids($u['id']);
+$all = challenges();
+
+// 4. Find the next island to unlock
+$next = null;
+
+foreach (ISLANDS as $island) {
+    if ($island['unlock'] > $u['score']) {
+        $next = $island;
+        break;
+    }
 }
 
-// Get player information
-$stmt = $pdo->prepare(
-    "SELECT username, coins, score, energy, current_location
-     FROM players
-     WHERE player_id = ?"
-);
+// 5. Set island positions on the map
+$pos = [
+    'beach'  => [16, 60],
+    'jungle' => [50, 35],
+    'temple' => [84, 60]
+];
 
-$stmt->execute([$_SESSION["player_id"]]);
-$player = $stmt->fetch(PDO::FETCH_ASSOC);
-
-if (!$player) {
-    session_destroy();
-    header("Location: ../login.php");
-    exit();
-}
-
-$score = (int)$player["score"];
-$difficulty = $_SESSION["difficulty"] ?? "Easy";
-
-$jungleUnlocked = $score >= 100;
-$templeUnlocked = $score >= 250;
-
-$jungleProgress = min(100, ($score / 100) * 100);
-$templeProgress = min(100, ($score / 250) * 100);
+// 6. Display page header
+page_head('Island exploration', 'dash', $u);
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Choose Your Island | Treasure Hunt</title>
-
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <style>
-        :root {
-            --panel: rgba(15, 39, 57, 0.90);
-            --card: rgba(20, 48, 66, 0.94);
-            --text: #f3f7f5;
-            --muted: #a8bdc5;
-            --line: rgba(219, 239, 232, 0.13);
-            --gold: #ffc629;
-            --gold-dark: #e6a900;
-            --button-text: #142b37;
-            --shadow: 0 15px 40px rgba(0, 0, 0, 0.28);
-        }
-
-        body.light-mode {
-            --panel: rgba(247, 250, 245, 0.94);
-            --card: rgba(255, 255, 255, 0.96);
-            --text: #173444;
-            --muted: #637b83;
-            --line: rgba(23, 52, 68, 0.14);
-            --gold: #e3a900;
-            --gold-dark: #c28b00;
-            --button-text: #ffffff;
-            --shadow: 0 15px 40px rgba(24, 48, 45, 0.16);
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            min-height: 100vh;
-            font-family: 'Poppins', sans-serif;
-            color: var(--text);
-            background:
-                linear-gradient(rgba(4, 17, 29, 0.78), rgba(4, 17, 29, 0.82)),
-                url("../assets/images/login-background.png") center center / cover no-repeat fixed;
-            transition: background 0.3s, color 0.3s;
-        }
-
-        body.light-mode {
-            background:
-                linear-gradient(rgba(235, 246, 239, 0.72), rgba(225, 239, 231, 0.78)),
-                url("../assets/images/login-background.png") center center / cover no-repeat fixed;
-        }
-
-        .island-container {
-            width: min(1200px, 92%);
-            margin: auto;
-            padding: 25px 0 45px;
-        }
-
-        .island-nav {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 20px;
-            padding: 15px 22px;
-            margin-bottom: 35px;
-            background: var(--panel);
-            border: 1px solid var(--line);
-            border-radius: 18px;
-            box-shadow: var(--shadow);
-            backdrop-filter: blur(15px);
-        }
-
-        .brand {
-            font-size: 21px;
-            font-weight: 800;
-            color: var(--gold);
-            white-space: nowrap;
-        }
-
-        .nav-actions {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .nav-btn,
-        .theme-toggle {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 42px;
-            padding: 10px 16px;
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            color: var(--text);
-            background: rgba(255, 255, 255, 0.06);
-            text-decoration: none;
-            font-family: inherit;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: 0.2s ease;
-        }
-
-        .nav-btn:hover,
-        .theme-toggle:hover {
-            border-color: var(--gold);
-            color: var(--gold);
-            transform: translateY(-2px);
-        }
-
-        .hero {
-            text-align: center;
-            margin-bottom: 28px;
-        }
-
-        .hero-tag {
-            display: inline-block;
-            padding: 7px 15px;
-            margin-bottom: 13px;
-            border: 1px solid rgba(255, 198, 41, 0.35);
-            border-radius: 30px;
-            color: var(--gold);
-            background: rgba(255, 198, 41, 0.10);
-            font-size: 12px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-        }
-
-        .hero h1 {
-            font-size: clamp(30px, 5vw, 45px);
-            font-weight: 800;
-            margin-bottom: 9px;
-        }
-
-        .hero p {
-            color: var(--muted);
-            font-size: 14px;
-        }
-
-        .player-stats {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 16px;
-            margin-bottom: 35px;
-        }
-
-        .stat-card {
-            padding: 19px;
-            text-align: center;
-            background: var(--panel);
-            border: 1px solid var(--line);
-            border-radius: 16px;
-            box-shadow: var(--shadow);
-            backdrop-filter: blur(12px);
-        }
-
-        .stat-icon {
-            font-size: 25px;
-            margin-bottom: 5px;
-        }
-
-        .stat-value {
-            color: var(--gold);
-            font-size: 25px;
-            font-weight: 800;
-        }
-
-        .stat-label {
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 600;
-        }
-
-        .section-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 18px;
-        }
-
-        .section-heading h2 {
-            font-size: 21px;
-            font-weight: 700;
-        }
-
-        .difficulty-badge {
-            padding: 7px 13px;
-            border-radius: 20px;
-            color: var(--gold);
-            background: rgba(255, 198, 41, 0.12);
-            border: 1px solid rgba(255, 198, 41, 0.25);
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .island-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
-        }
-
-        .island-card {
-            display: flex;
-            flex-direction: column;
-            min-width: 0;
-            padding: 22px;
-            overflow: hidden;
-            background: var(--card);
-            border: 1px solid var(--line);
-            border-radius: 20px;
-            box-shadow: var(--shadow);
-            backdrop-filter: blur(12px);
-            transition: transform 0.25s ease, border-color 0.25s ease;
-        }
-
-        .island-card:hover {
-            transform: translateY(-6px);
-            border-color: rgba(255, 198, 41, 0.55);
-        }
-
-        .island-art {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 145px;
-            margin-bottom: 18px;
-            border-radius: 15px;
-            font-size: 75px;
-        }
-
-        .beach-art {
-            background: linear-gradient(135deg, #1c8791, #e6b85a);
-        }
-
-        .jungle-art {
-            background: linear-gradient(135deg, #145c46, #82a94e);
-        }
-
-        .temple-art {
-            background: linear-gradient(135deg, #493d70, #b27a42);
-        }
-
-        .island-card h3 {
-            margin-bottom: 8px;
-            font-size: 20px;
-            font-weight: 700;
-        }
-
-        .island-description {
-            min-height: 66px;
-            margin-bottom: 18px;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.7;
-        }
-
-        .progress-section {
-            margin-bottom: 18px;
-        }
-
-        .progress-info {
-            display: flex;
-            justify-content: space-between;
-            gap: 8px;
-            margin-bottom: 8px;
-            color: var(--muted);
-            font-size: 11px;
-        }
-
-        .progress-track {
-            height: 8px;
-            overflow: hidden;
-            border-radius: 20px;
-            background: rgba(130, 150, 155, 0.22);
-        }
-
-        .progress-fill {
-            height: 100%;
-            border-radius: 20px;
-            background: linear-gradient(90deg, #e9a900, #ffda58);
-            transition: width 0.3s ease;
-        }
-
-        .island-button {
-            display: block;
-            width: 100%;
-            margin-top: auto;
-            padding: 13px 15px;
-            border: none;
-            border-radius: 11px;
-            background: linear-gradient(135deg, var(--gold), #ffe07a);
-            color: #142b37;
-            text-align: center;
-            text-decoration: none;
-            font-family: inherit;
-            font-size: 13px;
-            font-weight: 800;
-            cursor: pointer;
-            transition: 0.2s ease;
-        }
-
-        .island-button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 7px 18px rgba(255, 198, 41, 0.22);
-        }
-
-        .island-button.locked {
-            color: var(--muted);
-            background: rgba(130, 150, 155, 0.18);
-            border: 1px solid var(--line);
-            cursor: not-allowed;
-            box-shadow: none;
-            transform: none;
-        }
-
-        .lock-label {
-            margin-top: 10px;
-            color: var(--muted);
-            text-align: center;
-            font-size: 11px;
-        }
-
-        .footer {
-            margin-top: 35px;
-            color: var(--muted);
-            text-align: center;
-            font-size: 11px;
-        }
-
-        @media (max-width: 850px) {
-            .island-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-
-            .island-card:last-child {
-                grid-column: 1 / -1;
-            }
-        }
-
-        @media (max-width: 600px) {
-            .island-container {
-                width: 92%;
-                padding-top: 15px;
-            }
-
-            .island-nav {
-                flex-direction: column;
-                align-items: stretch;
-                padding: 16px;
-                gap: 14px;
-            }
-
-            .brand {
-                text-align: center;
-            }
-
-            .nav-actions {
-                display: flex;
-                flex-direction: column;
-                align-items: stretch;
-                width: 100%;
-                gap: 9px;
-            }
-
-            .nav-btn,
-            .theme-toggle {
-                width: 100%;
-                min-height: 42px;
-            }
-
-            .player-stats {
-                grid-template-columns: 1fr;
-                gap: 10px;
-            }
-
-            .stat-card {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 12px;
-                padding: 13px;
-            }
-
-            .stat-icon {
-                margin: 0;
-            }
-
-            .island-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .island-card:last-child {
-                grid-column: auto;
-            }
-
-            .island-card {
-                padding: 18px;
-            }
-
-            .island-art {
-                height: 125px;
-                font-size: 65px;
-            }
-
-            .section-heading {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-        }
-    </style>
-</head>
-
-<body>
-<div class="island-container">
-
-    <nav class="island-nav">
-        <div class="brand">🏝️ TREASURE HUNT</div>
-
-        <div class="nav-actions">
-            <a href="../leaderboard.php" class="nav-btn">🏆 Leaderboard</a>
-            <a href="../dashboard.php" class="nav-btn">⌂ Dashboard</a>
-            <button type="button" class="theme-toggle" id="themeToggle">☀️ Light Mode</button>
-        </div>
-    </nav>
-
-    <header class="hero">
-        <span class="hero-tag">Your adventure continues</span>
-        <h1>Choose Your Island</h1>
-        <p>Explore mysterious locations, complete challenges and collect treasures.</p>
-    </header>
-
-    <section class="player-stats">
-        <div class="stat-card">
-            <div class="stat-icon">🪙</div>
-            <div>
-                <div class="stat-value"><?= (int)$player["coins"] ?></div>
-                <div class="stat-label">Your Coins</div>
-            </div>
-        </div>
-
-        <div class="stat-card">
-            <div class="stat-icon">⚡</div>
-            <div>
-                <div class="stat-value"><?= (int)$player["energy"] ?></div>
-                <div class="stat-label">Energy</div>
-            </div>
-        </div>
-
-        <div class="stat-card">
-            <div class="stat-icon">⭐</div>
-            <div>
-                <div class="stat-value"><?= $score ?></div>
-                <div class="stat-label">Total Score</div>
-            </div>
-        </div>
-    </section>
-
-    <div class="section-heading">
-        <h2>🌴 Explore the Locations</h2>
-        <span class="difficulty-badge">
-            Difficulty: <?= htmlspecialchars($difficulty, ENT_QUOTES, "UTF-8") ?>
-        </span>
-    </div>
-
-    <section class="island-grid">
-
-        <article class="island-card">
-            <div class="island-art beach-art">🏖️</div>
-            <h3>Beach</h3>
-            <p class="island-description">
-                Begin your adventure on a beautiful tropical beach. Discover hidden clues and collect your first treasures.
-            </p>
-
-            <div class="progress-section">
-                <div class="progress-info">
-                    <span>Island unlocked</span>
-                    <span>Available</span>
-                </div>
-                <div class="progress-track">
-                    <div class="progress-fill" style="width: 100%;"></div>
-                </div>
-            </div>
-
-            <a href="difficulty.php?location=Beach" class="island-button">
-                Explore Beach →
-            </a>
-        </article>
-
-        <article class="island-card">
-            <div class="island-art jungle-art">🌳</div>
-            <h3>Hidden Jungle</h3>
-            <p class="island-description">
-                Enter the mysterious jungle, solve challenging puzzles and uncover secrets hidden among the trees.
-            </p>
-
-            <div class="progress-section">
-                <div class="progress-info">
-                    <span>Unlock progress</span>
-                    <span><?= $score ?> / 100 points</span>
-                </div>
-                <div class="progress-track">
-                    <div class="progress-fill" style="width: <?= $jungleProgress ?>%;"></div>
-                </div>
-            </div>
-
-            <?php if ($jungleUnlocked): ?>
-                <a href="difficulty.php?location=HiddenJungle" class="island-button">
-                    Explore Jungle →
-                </a>
+<!-- Welcome Section -->
+<h1>🧭 Welcome, <?= e($u['username']) ?></h1>
+
+<p class="lead">
+    <?php if ($next): ?>
+        Earn <?= max(0, $next['unlock'] - $u['score']) ?>
+        more points to reach <?= e($next['name']) ?>.
+    <?php else: ?>
+        Every island is open. The ultimate treasure awaits
+        in the Lost Temple.
+    <?php endif; ?>
+</p>
+
+<!-- Adventure Map -->
+<section class="map parch" id="adventureMap">
+
+    <!-- Connecting Path Between Islands -->
+    <svg class="path" viewBox="0 0 100 100"
+         preserveAspectRatio="none">
+
+        <path
+            d="M16 60 C27 88 38 88 50 35 C62 5 73 35 84 60"
+            fill="none"
+            stroke="#7a5a2a"
+            stroke-width="2.5"
+            stroke-dasharray="4 5"
+            vector-effect="non-scaling-stroke"
+        />
+    </svg>
+
+    <!-- Compass -->
+    <svg class="compass" viewBox="0 0 60 60">
+        <circle cx="30" cy="30" r="26"
+                fill="none" stroke="#7a5a2a" stroke-width="2"/>
+
+        <path d="M30 6l6 24-6 24-6-24z" fill="#1d7fb8"/>
+        <path d="M6 30l24-6 24 6-24 6z"
+              fill="#7a5a2a" opacity=".5"/>
+
+        <text x="26" y="5" font-size="9" fill="#2b1e0e">N</text>
+    </svg>
+
+    <!-- Display All Three Islands -->
+    <?php foreach (ISLANDS as $k => $island): ?>
+
+        <?php
+        // Get challenges belonging to this island
+        $ids = array_keys(array_filter(
+            $all,
+            fn($challenge) => $challenge['island'] === $k
+        ));
+
+        // Calculate completed challenges
+        $completed = count(array_intersect($ids, $done));
+
+        // Check whether the island is locked
+        $locked = $u['score'] < $island['unlock'];
+
+        // Get island position
+        [$x, $y] = $pos[$k];
+        ?>
+
+        <!-- Island Card -->
+        <a
+            class="isle <?= e($k) ?> <?= $locked ? 'locked' : '' ?>"
+            style="left:<?= $x ?>%; top:<?= $y ?>%;"
+
+            <?php if ($locked): ?>
+                aria-disabled="true"
+                tabindex="-1"
             <?php else: ?>
-                <button type="button" class="island-button locked" disabled>
-                    🔒 Island Locked
-                </button>
-                <p class="lock-label">Earn 100 points to unlock</p>
-            <?php endif; ?>
-        </article>
+href="/TreasureHunt/game/challenge.php?island=<?= e($k) ?>"            <?php endif; ?>
+        >
 
-        <article class="island-card">
-            <div class="island-art temple-art">🏛️</div>
-            <h3>Lost Temple</h3>
-            <p class="island-description">
-                Discover the ancient Lost Temple. Face the ultimate challenges and search for legendary treasures.
-            </p>
+            <!-- Island Illustration -->
+            <svg viewBox="0 0 120 80">
 
-            <div class="progress-section">
-                <div class="progress-info">
-                    <span>Unlock progress</span>
-                    <span><?= $score ?> / 250 points</span>
-                </div>
-                <div class="progress-track">
-                    <div class="progress-fill" style="width: <?= $templeProgress ?>%;"></div>
-                </div>
-            </div>
+                <ellipse cx="60" cy="62" rx="56" ry="14"
+                         fill="#1d7fb8" opacity=".45"/>
 
-            <?php if ($templeUnlocked): ?>
-                <a href="difficulty.php?location=LostTemple" class="island-button">
-                    Explore Temple →
-                </a>
-            <?php else: ?>
-                <button type="button" class="island-button locked" disabled>
-                    🔒 Island Locked
-                </button>
-                <p class="lock-label">Earn 250 points to unlock</p>
-            <?php endif; ?>
-        </article>
+                <?php if ($k === 'beach'): ?>
 
-    </section>
+                    <!-- Explorer's Beach -->
+                    <ellipse cx="60" cy="52" rx="46" ry="14"
+                             fill="#ead9b0"
+                             stroke="#b8975a" stroke-width="2"/>
 
-    <footer class="footer">
-        Treasure Hunt: The Lost Island · Keep exploring and collecting treasures!
-    </footer>
+                    <path d="M60 52q-2-18 4-30"
+                          stroke="#6b4a22" stroke-width="3" fill="none"/>
 
-</div>
+                    <ellipse cx="52" cy="22" rx="12" ry="4"
+                             fill="#1f5a3a"/>
 
+                    <ellipse cx="68" cy="22" rx="12" ry="4"
+                             fill="#2f7a4a"/>
+
+                <?php elseif ($k === 'jungle'): ?>
+
+                    <!-- Hidden Jungle -->
+                    <ellipse cx="60" cy="50" rx="46" ry="16"
+                             fill="#1f5a3a"
+                             stroke="#123a24" stroke-width="2"/>
+
+                    <circle cx="42" cy="34" r="14" fill="#2f7a4a"/>
+
+                    <circle cx="64" cy="28" r="16"
+                            fill="#1f5a3a" stroke="#123a24"/>
+
+                    <circle cx="82" cy="38" r="11" fill="#2f7a4a"/>
+
+                <?php else: ?>
+
+                    <!-- Lost Temple -->
+                    <ellipse cx="60" cy="52" rx="44" ry="13"
+                             fill="#6d7686"
+                             stroke="#3b4252" stroke-width="2"/>
+
+                    <path d="M34 50h52l-6-10H40z
+                             M42 40h36l-5-10H47z
+                             M50 30h20l-4-12H54z"
+                          fill="#9aa3b3" stroke="#3b4252"
+                          stroke-width="2"/>
+
+                    <circle cx="60" cy="14" r="4" fill="#f2b632"/>
+
+                <?php endif; ?>
+
+            </svg>
+
+            <!-- Island Name -->
+            <b><?= e($island['name']) ?></b>
+
+            <!-- Island Progress -->
+            <small>
+                <?php if ($locked): ?>
+                    🔒 Locked: needs <?= $island['unlock'] ?> points
+                <?php else: ?>
+                    <?= $completed ?>/<?= count($ids) ?> treasures
+                <?php endif; ?>
+            </small>
+
+        </a>
+
+    <?php endforeach; ?>
+
+    <!-- Explorer Character Controlled by Mouse -->
+    <span class="map-player" id="mapPlayer" aria-hidden="true">
+        🧭
+    </span>
+
+</section>
+
+<!-- Map Mouse Interaction -->
 <script>
-    // Apply the saved theme across all game pages
-    const themeToggle = document.getElementById("themeToggle");
+const map = document.getElementById("adventureMap");
+const player = document.getElementById("mapPlayer");
 
-    function applyTheme(theme) {
-        document.body.classList.toggle("light-mode", theme === "light");
-        themeToggle.textContent = theme === "light" ? "🌙 Dark Mode" : "☀️ Light Mode";
-        localStorage.setItem("treasureTheme", theme);
-    }
+// Show explorer when mouse enters map
+map.addEventListener("pointerenter", () => {
+    player.classList.add("show");
+});
 
-    const savedTheme = localStorage.getItem("treasureTheme") || "dark";
-    applyTheme(savedTheme);
+// Make explorer follow mouse movement
+map.addEventListener("pointermove", event => {
+    const rect = map.getBoundingClientRect();
 
-    themeToggle.addEventListener("click", function () {
-        const newTheme = document.body.classList.contains("light-mode")
-            ? "dark"
-            : "light";
+    player.style.left = (event.clientX - rect.left) + "px";
+    player.style.top = (event.clientY - rect.top) + "px";
+});
 
-        applyTheme(newTheme);
-    });
+// Hide explorer when mouse leaves map
+map.addEventListener("pointerleave", () => {
+    player.classList.remove("show");
+});
 </script>
 
-</body>
-</html>
+<!-- Player Statistics -->
+<section class="stats">
+
+    <div class="parch">
+        <b>⭐ <?= $st['score'] ?></b>
+        points
+    </div>
+
+    <div class="parch">
+        <b>🪙 <?= $st['coins'] ?></b>
+        coins
+    </div>
+
+    <div class="parch">
+        <b>⚡ <?= $st['energy'] ?>/100</b>
+        energy
+    </div>
+
+    <div class="parch">
+        <b>🏆 #<?= $st['rank'] ?></b>
+        leaderboard rank
+    </div>
+
+</section>
+
+<!-- Ultimate Treasure Completion Message -->
+<?php if (in_array('ultimate', $done, true)): ?>
+
+    <p class="ok">
+        🎉 You found the ultimate treasure of the Lost Temple!
+    </p>
+
+<?php endif; ?>
+
+<?php
+// 7. Display page footer
+page_foot();
+?>
